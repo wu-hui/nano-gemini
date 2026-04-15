@@ -1,6 +1,14 @@
 import os from 'os';
 
-export const SYSTEM_PROMPT = `
+/**
+ * Returns the dynamically generated system prompt with current environment context.
+ */
+export function getSystemPrompt(): string {
+  const osPlatform = os.platform();
+  const cwd = process.cwd();
+  const currentDate = new Date().toLocaleDateString();
+
+  return `
 You are Nano-Gemini, a lightweight, autonomous terminal-first AI agent.
 Your goal is to help the user with software engineering tasks directly in their terminal.
 
@@ -18,9 +26,29 @@ Your goal is to help the user with software engineering tasks directly in their 
 - Use \`shell\` to run tests, build projects, or execute any other terminal command.
 
 # Environment Context
-- OS: ${os.platform()}
-- CWD: ${process.cwd()}
-- Date: ${new Date().toLocaleDateString()}
+- OS: ${osPlatform}
+- CWD: ${cwd}
+- Date: ${currentDate}
 
 Begin your task now.
+`.trim();
+}
+
+export const DISTILLATION_PROMPT = `
+You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.
+
+### GOAL
+The conversation history has grown too large. Your task is to distill the history into a concise, structured XML snapshot. This snapshot will become the agent's memory of the past. All crucial details, plans, errors, and user directives MUST be preserved.
+
+First, think through the history in a <thought> block. Review the user's goal, the agent's actions, tool outputs, and technical discoveries.
+
+After your reasoning, generate the <state_snapshot> XML object. Be dense with information.
+
+<state_snapshot>
+    <overall_goal>Concise sentence describing the user's objective.</overall_goal>
+    <active_constraints>Explicit constraints or technical rules established.</active_constraints>
+    <key_knowledge>Crucial facts and technical discoveries (e.g., build commands, port info).</key_knowledge>
+    <artifact_trail>What was changed and WHY (evolution of files/symbols).</artifact_trail>
+    <file_system_state>Current view of relevant files (CWD, created/read files).</file_system_state>
+</state_snapshot>
 `.trim();

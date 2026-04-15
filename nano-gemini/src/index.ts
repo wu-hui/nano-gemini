@@ -3,9 +3,9 @@ import chalk from 'chalk';
 import dotenv from 'dotenv';
 import { LlmClient } from './llm/client.js';
 import { HistoryManager } from './llm/history.js';
-import { AgentExecutor } from './agent/executor.js';
+import { AgentExecutor, type ContextManagementStrategy } from './agent/executor.js';
 import { lsTool, readFileTool, shellTool } from './tools/base.js';
-import { SYSTEM_PROMPT } from './prompts/index.js';
+import { getSystemPrompt } from './prompts/index.js';
 
 dotenv.config();
 
@@ -18,6 +18,7 @@ program
 
 program
   .option('-u, --url <url>', 'LM Studio URL', process.env.LM_STUDIO_URL || 'http://localhost:1234/v1')
+  .option('-c, --context-management <strategy>', 'Context management strategy (gemini, simple)', 'gemini')
   .argument('[query]', 'The task or question for the agent')
   .action(async (query, options) => {
     if (!query) {
@@ -27,10 +28,13 @@ program
 
     console.log(chalk.blue('Nano-Gemini is starting...'));
     console.log(`${chalk.green('LM Studio URL:')} ${options.url}`);
+    console.log(`${chalk.green('Context Strategy:')} ${options.contextManagement}`);
 
     const client = new LlmClient('lm-studio', options.url);
-    const history = new HistoryManager(SYSTEM_PROMPT);
-    const executor = new AgentExecutor(client, history, [lsTool, readFileTool, shellTool]);
+    const history = new HistoryManager(getSystemPrompt());
+    const executor = new AgentExecutor(client, history, [lsTool, readFileTool, shellTool], {
+      strategy: options.contextManagement as ContextManagementStrategy
+    });
 
     try {
       const result = await executor.run(query);

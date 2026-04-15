@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsc && node dist/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "NODE_OPTIONS='--loader ts-node/esm' npx mocha 'src/**/*.spec.ts'"
   },
   "keywords": [],
   "author": "",
@@ -19,7 +19,11 @@
     "openai": "^6.33.0"
   },
   "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^25.5.2",
+    "chai": "^6.2.2",
+    "mocha": "^11.7.5",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.2"
   }

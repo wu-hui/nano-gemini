@@ -1,4 +1,4 @@
-import OpenAI from 'openai';
+import { OpenAI } from 'openai';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -26,7 +26,7 @@ export interface AssistantMessage extends Message {
 }
 
 export class LlmClient {
-  private openai: OpenAI;
+  private openai: any;
   private model: string;
 
   constructor(apiKey: string = 'lm-studio', baseURL: string = process.env.LM_STUDIO_URL || 'http://localhost:1234/v1', model: string = 'gemma-2-27b') {
@@ -37,8 +37,8 @@ export class LlmClient {
     this.model = model;
   }
 
-  async chat(messages: Message[], tools?: OpenAI.Chat.ChatCompletionTool[]): Promise<AssistantMessage> {
-    const body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
+  async chat(messages: Message[], tools?: any[]): Promise<AssistantMessage> {
+    const body: any = {
       model: this.model,
       messages: messages as any,
     };

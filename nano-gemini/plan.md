@@ -39,8 +39,8 @@ A streamlined, terminal-first AI agent inspired by the `gemini-cli` architecture
 - [ ] **2.2 Output Distillation**
     - Implement "middle-out" truncation for massive tool outputs (e.g., long `npm install` or `cat` logs).
     - Add "Distillation" headers to truncated content (e.g., `[... 500 lines omitted ...]`).
-- [x] **2.3 Context Injection**
-    - Implement `get_environment_context` to automatically inject CWD, OS, and Date into the initial prompt.
+- [ ] **2.3 Context Injection**
+    - [x] Implement `get_environment_context` to automatically inject CWD, OS, and Date into the initial prompt.
 
 ---
 
