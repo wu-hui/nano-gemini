@@ -3,7 +3,10 @@ import { HistoryManager } from '../llm/history.js';
 import { TokenManager } from '../utils/tokenizer.js';
 import { distillOutput } from '../utils/distiller.js';
 import { DISTILLATION_PROMPT } from '../prompts/index.js';
-import OpenAI from 'openai';
+import { CompactionService } from './compactionService.js';
+import { HandoffService } from './handoffService.js';
+import { flattenRounds } from './groupingUtils.js';
+import { OpenAI } from 'openai';
 import chalk from 'chalk';
 
 export interface Tool {
@@ -13,7 +16,7 @@ export interface Tool {
   execute(args: any): Promise<any>;
 }
 
-export type ContextManagementStrategy = 'gemini' | 'simple';
+export type ContextManagementStrategy = 'gemini' | 'simple' | 'claude' | 'codex';
 
 export interface ExecutorOptions {
   maxTurns?: number;
@@ -29,11 +32,15 @@ export class AgentExecutor {
   private strategy: ContextManagementStrategy = 'gemini';
   private maxTokens: number = 100000; // 100k trigger (within 128k window)
   private tokenManager: TokenManager;
+  private compactionService: CompactionService;
+  private handoffService: HandoffService;
 
   constructor(client: LlmClient, history: HistoryManager, tools: Tool[], options?: ExecutorOptions) {
     this.client = client;
     this.history = history;
     this.tokenManager = new TokenManager();
+    this.compactionService = new CompactionService(client);
+    this.handoffService = new HandoffService(client);
     this.maxTurns = options?.maxTurns ?? 10;
     this.strategy = options?.strategy ?? 'gemini';
     this.maxTokens = options?.maxTokens ?? 100000;
@@ -65,10 +72,17 @@ export class AgentExecutor {
       console.log(chalk.gray(`[Context: ${currentTokens} tokens]`));
 
       // Check for compression trigger
-      if (this.strategy === 'gemini' && currentTokens > this.maxTokens) {
-        await this.compressHistory();
-        // Continue to next turn with compressed history
-        continue;
+      if (currentTokens > this.maxTokens) {
+        if (this.strategy === 'claude') {
+          await this.compactClaudeHistory();
+          continue;
+        } else if (this.strategy === 'gemini') {
+          await this.compressHistory();
+          continue;
+        } else if (this.strategy === 'codex') {
+          await this.compactCodexHistory();
+          continue;
+        }
       }
 
       const response: AssistantMessage = await this.client.chat(messages, openAiTools.length > 0 ? openAiTools : undefined);
@@ -132,11 +146,11 @@ export class AgentExecutor {
       }));
     }
 
-    // 'gemini' strategy:
+    // 'gemini', 'claude', 'codex' strategies
     // "truncate tool output (middle out) as long as it is not the tools from the last turn"
     const prepared = rawMessages.map((m, index) => {
       if (m.role === 'tool') {
-        const isLastTurnTool = index >= rawMessages.length - 2; // Rough estimate: Tool call + Tool output are last
+        const isLastTurnTool = index >= rawMessages.length - 2; // Rough estimate
         if (!isLastTurnTool) {
           return { ...m, content: distillOutput(m.content) };
         }
@@ -153,10 +167,8 @@ export class AgentExecutor {
   private async compressHistory() {
     console.log(chalk.cyan('[Context Management] Triggering semantic compression...'));
     
-    // Split history: Keep 30% most recent raw, compress the rest (0.7 fraction for compression)
     const { toDistill, toKeep } = this.history.getHistoryForDistillation(0.7);
     
-    // Prepare distillation query
     const distillationMessages: Message[] = [
       { role: 'system', content: DISTILLATION_PROMPT },
       { role: 'user', content: `History to distill:\n${JSON.stringify(toDistill, null, 2)}` }
@@ -170,7 +182,43 @@ export class AgentExecutor {
       }
     } catch (error: any) {
       console.error(chalk.red('[Context Management] Compression failed:'), error.message);
-      // On failure, we don't commit. The next turn will try again if tokens are still high.
+    }
+  }
+
+  /**
+   * Compresses history using the 'claude' strategy (API round grouping + CoT).
+   */
+  private async compactClaudeHistory() {
+    console.log(chalk.cyan('[Context Management] Triggering Claude-style CoT compaction...'));
+    
+    try {
+      const rawMessages = this.history.getRawMessages();
+      const { summary, remainingRounds } = await this.compactionService.compact(rawMessages, 0.7);
+      
+      console.log(chalk.cyan('[Context Management] History compacted using CoT. Audit trail in SESSION.md.'));
+      
+      const newMessages = flattenRounds(remainingRounds);
+      this.history.commitCompression(newMessages, summary);
+    } catch (error: any) {
+      console.error(chalk.red('[Context Management] Claude compaction failed:'), error.message);
+    }
+  }
+
+  /**
+   * Compresses history using the 'codex' strategy (Handoff Memento).
+   */
+  private async compactCodexHistory() {
+    console.log(chalk.cyan('[Context Management] Triggering Codex-style handoff compaction...'));
+
+    try {
+      const rawMessages = this.history.getRawMessages();
+      const { summary, toKeep } = await this.handoffService.generateHandoff(rawMessages, 0.7);
+
+      console.log(chalk.cyan('[Context Management] History replaced with handoff memento. Full logs in history.json.'));
+
+      this.history.commitHandoff(toKeep, summary);
+    } catch (error: any) {
+      console.error(chalk.red('[Context Management] Codex handoff failed:'), error.message);
     }
   }
 }

@@ -34,13 +34,47 @@ A streamlined, terminal-first AI agent inspired by the `gemini-cli` architecture
 ## Phase 2: Context Management (The Gemini Way)
 **Goal:** Efficiently manage the 128K window to maintain model performance.
 
-- [ ] **2.1 Token Counting**
+- [x] **2.1 Token Counting**
     - Integrate a tokenizer (e.g., `js-tiktoken` or similar) to monitor window usage.
-- [ ] **2.2 Output Distillation**
+- [x] **2.2 Output Distillation**
     - Implement "middle-out" truncation for massive tool outputs (e.g., long `npm install` or `cat` logs).
     - Add "Distillation" headers to truncated content (e.g., `[... 500 lines omitted ...]`).
-- [ ] **2.3 Context Injection**
-    - [x] Implement `get_environment_context` to automatically inject CWD, OS, and Date into the initial prompt.
+- [x] **2.3 Context Injection**
+    - Implement `get_environment_context` to automatically inject CWD, OS, and Date into the initial prompt.
+
+---
+
+## Phase 6: Claude-style CoT Compaction
+**Goal:** Maximize summary quality using Chain-of-Thought and ensure tool-call integrity.
+
+- [ ] **6.1 API Round Grouping**
+    - Implement grouping logic in `src/agent/groupingUtils.ts`.
+    - Ensure `user` -> `assistant` (tool calls) -> `tool` results stay together.
+- [ ] **6.2 CoT Summarization Service**
+    - Implement `src/agent/compactionService.ts`.
+    - Use `<analysis>` and `<summary>` tags for high-quality distillation.
+- [ ] **6.3 Data Stripping & Audit Trail**
+    - Implement stripping of large blobs before summarization.
+    - Save full session history to `SESSION.md`.
+- [x] **6.4 'claude' Strategy Integration**
+    - Add `'claude'` strategy to `AgentExecutor`.
+    - Verify with comprehensive tests in `src/agent/executor.spec.ts`.
+
+---
+
+## Phase 7: Codex-style Handoff Memento
+**Goal:** Replace old history with a structured "handoff" summary for seamless task resumption.
+
+- [ ] **7.1 Handoff Summarization Service**
+    - Implement `src/agent/handoffService.ts`.
+    - Use the "senior developer handoff" persona and structured output format.
+- [ ] **7.2 History Replacement Logic**
+    - Update `HistoryManager` to support replacing a range of messages with a handoff summary.
+- [ ] **7.3 Full History Persistence**
+    - Implement logging of full history to `history.json` before compression.
+- [ ] **7.4 'codex' Strategy Integration**
+    - Add `'codex'` strategy to `AgentExecutor`.
+    - Add Mocha tests in `src/agent/executor.spec.ts`.
 
 ---
 

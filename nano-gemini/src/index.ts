@@ -18,7 +18,7 @@ program
 
 program
   .option('-u, --url <url>', 'LM Studio URL', process.env.LM_STUDIO_URL || 'http://localhost:1234/v1')
-  .option('-c, --context-management <strategy>', 'Context management strategy (gemini, simple)', 'gemini')
+  .option('-c, --context-management <strategy>', 'Context management strategy (gemini, simple, claude, codex)', 'gemini')
   .argument('[query]', 'The task or question for the agent')
   .action(async (query, options) => {
     if (!query) {

@@ -73,6 +73,20 @@ export class HistoryManager {
     this.setSnapshot(snapshotContent);
   }
 
+  /**
+   * Commits the handoff by replacing the compressed portion with a single assistant summary message.
+   */
+  commitHandoff(toKeep: Message[], summary: string) {
+    const systemPrompt = this.messages[0];
+    const handoffMessage: Message = { role: 'assistant', content: summary };
+    
+    if (systemPrompt && systemPrompt.role === 'system') {
+      this.messages = [systemPrompt, handoffMessage, ...toKeep];
+    } else {
+      this.messages = [handoffMessage, ...toKeep];
+    }
+  }
+
   clear() {
     this.messages = this.messages.filter(m => m.role === 'system');
     this.snapshot = undefined;
