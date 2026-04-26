@@ -6,7 +6,11 @@ import { DISTILLATION_PROMPT } from '../prompts/index.js';
 import { CompactionService } from './compactionService.js';
 import { HandoffService } from './handoffService.js';
 import { flattenRounds } from './groupingUtils.js';
+import { SkillManager } from './skillManager.js';
+import { ContextManager } from './contextManager.js';
+import { listAllFiles } from '../utils/files.js';
 import { OpenAI } from 'openai';
+import path from 'path';
 import chalk from 'chalk';
 
 export interface Tool {
@@ -22,6 +26,8 @@ export interface ExecutorOptions {
   maxTurns?: number;
   strategy?: ContextManagementStrategy;
   maxTokens?: number;
+  skillManager?: SkillManager | undefined;
+  contextManager?: ContextManager | undefined;
 }
 
 export class AgentExecutor {
@@ -34,6 +40,8 @@ export class AgentExecutor {
   private tokenManager: TokenManager;
   private compactionService: CompactionService;
   private handoffService: HandoffService;
+  private skillManager: SkillManager | undefined;
+  private contextManager: ContextManager | undefined;
 
   constructor(client: LlmClient, history: HistoryManager, tools: Tool[], options?: ExecutorOptions) {
     this.client = client;
@@ -44,10 +52,77 @@ export class AgentExecutor {
     this.maxTurns = options?.maxTurns ?? 10;
     this.strategy = options?.strategy ?? 'gemini';
     this.maxTokens = options?.maxTokens ?? 100000;
+    this.skillManager = options?.skillManager;
+    this.contextManager = options?.contextManager;
 
     for (const tool of tools) {
       this.tools.set(tool.name, tool);
     }
+
+    if (this.skillManager) {
+      this.registerUseSkillTool();
+    }
+  }
+
+  private registerUseSkillTool() {
+    const skills = this.skillManager!.getAllSkills();
+    const skillList = skills.map(s => `- ${s.name}: ${s.description}`).join('\n');
+
+    const useSkillTool: Tool = {
+      name: 'use_skill',
+      description: `Execute a specialized workflow (Skill) in an isolated context. Available skills:\n${skillList}`,
+      parameters: {
+        type: 'object',
+        properties: {
+          skill_name: { 
+            type: 'string', 
+            description: 'The name of the skill to use.',
+            enum: skills.map(s => s.name)
+          },
+          task_input: { type: 'string', description: 'The specific task for the skill.' },
+        },
+        required: ['skill_name', 'task_input'],
+      },
+      execute: async ({ skill_name, task_input }: { skill_name: string, task_input: string }) => {
+        const skill = this.skillManager!.getSkill(skill_name);
+        if (!skill) return `Skill "${skill_name}" not found.`;
+
+        const reportingMandate = `
+When you complete the task, respond with a concise report covering what was done and any key findings. 
+Your report will be relayed back to the main agent, so include only the essentials.`;
+
+        const files = await listAllFiles();
+        const envSnapshot = `
+Current Working Directory: ${process.cwd()}
+Project Files: ${files.slice(0, 100).join(', ')}${files.length > 100 ? '... (truncated)' : ''}
+Date: ${new Date().toISOString()}`;
+
+        const subSystemPrompt = `${skill.body}\n\n${reportingMandate}\n\n${envSnapshot}`;
+        const subHistory = new HistoryManager(subSystemPrompt);
+        
+        // Fork: Create a new executor with its own history but same client and tools
+        // We exclude use_skill from sub-agent to prevent deep nesting, though it's technically possible
+        const subExecutor = new AgentExecutor(
+          this.client,
+          subHistory,
+          Array.from(this.tools.values()).filter(t => t.name !== 'use_skill'),
+          {
+            strategy: this.strategy,
+            maxTurns: this.maxTurns,
+            maxTokens: this.maxTokens,
+            skillManager: this.skillManager
+          }
+        );
+
+        console.log(chalk.magenta(`\n>>> Forking agent for skill: ${skill_name}`));
+        const result = await subExecutor.run(task_input);
+        console.log(chalk.magenta(`<<< Sub-agent "${skill_name}" finished.\n`));
+        
+        return result;
+      }
+    };
+
+    this.tools.set(useSkillTool.name, useSkillTool);
   }
 
   async run(query: string) {
@@ -112,6 +187,23 @@ export class AgentExecutor {
               tool_call_id: toolCall.id,
               name: tool.name,
             });
+
+            // JIT Context Injection
+            if (this.contextManager) {
+              const targetPath = args.path || args.dir || args.directory || (typeof args.command === 'string' ? args.command.match(/[\/\.][\w\/\.-]*/)?.[0] : undefined);
+              if (targetPath) {
+                const absolutePath = path.resolve(process.cwd(), targetPath);
+                const newContext = await this.contextManager.loadJitContext(absolutePath);
+                if (newContext.length > 0) {
+                  const instructions = this.contextManager.formatInstructions(newContext);
+                  this.history.addMessage({
+                    role: 'system',
+                    content: `New contextual instructions discovered:\n\n${instructions}`
+                  });
+                  console.log(chalk.cyan(`[JIT Context] Loaded ${newContext.length} new GEMINI.md file(s).`));
+                }
+              }
+            }
           } catch (error: any) {
             this.history.addMessage({
               role: 'tool',

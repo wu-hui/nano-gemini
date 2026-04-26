@@ -81,13 +81,13 @@ A streamlined, terminal-first AI agent inspired by the `gemini-cli` architecture
 ## Phase 5: Agent Skills
 **Goal:** Modularize capabilities using the `gemini-cli` skill pattern.
 
-- [ ] **5.1 Skill Loader**
+- [x] **5.1 Skill Loader**
     - Create a directory for `.md` skill definitions.
     - Implement a `SkillManager` to locate and read these files.
-- [ ] **5.2 `use_skill` Tool**
+- [x] **5.2 `use_skill` Tool**
     - Implement the tool that allows the agent to execute a specialized workflow in an isolated context.
     - Logic: Use a "Forked Agent" pattern where a temporary executor is created.
-- [ ] **5.3 Built-in Skill: `skill-creator`**
+- [x] **5.3 Built-in Skill: `skill-creator`**
     - Add a default skill that teaches the agent how to create *new* skills for the user.
 
 ---

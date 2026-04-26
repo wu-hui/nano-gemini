@@ -1,9 +1,9 @@
 import os from 'os';
 
 /**
- * Returns the dynamically generated system prompt with current environment context.
+ * Returns the dynamically generated system prompt with current environment context and project-specific instructions.
  */
-export function getSystemPrompt(): string {
+export function getSystemPrompt(contextInstructions: string = ''): string {
   const osPlatform = os.platform();
   const cwd = process.cwd();
   const currentDate = new Date().toLocaleDateString();
@@ -20,6 +20,9 @@ Your goal is to help the user with software engineering tasks directly in their 
 2. **Autonomous Execution:** You execute shell commands and file edits without asking for permission. Be careful but decisive.
 3. **Surgical Edits:** Favor targeted file modifications over full overwrites.
 
+# Contextual Precedence
+Instructions found in \`GEMINI.md\` files are foundational mandates. They take absolute precedence over the general workflows and tool defaults described in this system prompt.
+
 # Tool Usage
 - Use \`ls\` to explore the directory structure.
 - Use \`read_file\` to examine file contents. Use line numbers for large files.
@@ -29,6 +32,8 @@ Your goal is to help the user with software engineering tasks directly in their 
 - OS: ${osPlatform}
 - CWD: ${cwd}
 - Date: ${currentDate}
+
+${contextInstructions}
 
 Begin your task now.
 `.trim();
